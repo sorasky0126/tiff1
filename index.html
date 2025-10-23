@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TIFF画像ビューア - 高性能・大容量対応</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: #333;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 1.5rem 2rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            color: #667eea;
+            font-weight: 700;
+        }
+
+        .header p {
+            color: #666;
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 2rem;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .drop-zone {
+            background: rgba(255, 255, 255, 0.95);
+            border: 3px dashed #667eea;
+            border-radius: 20px;
+            padding: 4rem 2rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .drop-zone.dragover {
+            background: rgba(102, 126, 234, 0.1);
+            border-color: #764ba2;
+            transform: scale(1.02);
+        }
+
+        .drop-zone-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        .drop-zone svg {
+            width: 80px;
+            height: 80px;
+            margin-bottom: 1.5rem;
+            opacity: 0.8;
+        }
+
+        .drop-zone h2 {
+            color: #667eea;
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .drop-zone p {
+            color: #666;
+            font-size: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .select-button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 1rem 2.5rem;
+            border-radius: 50px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .select-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .info-box {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+            display: none;
+        }
+
+        .info-box.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .info-item {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+
+        .info-label {
+            font-size: 0.85rem;
+            color: #666;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .info-value {
+            font-size: 1.1rem;
+            color: #333;
+            font-weight: 700;
+            margin-top: 0.5rem;
+            word-break: break-all;
+        }
+
+        .progress-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 2rem;
+            margin-top: 1.5rem;
+            display: none;
+        }
+
+        .progress-container.show {
+            display: block;
+        }
+
+        .progress-bar-bg {
+            background: #e0e0e0;
+            border-radius: 50px;
+            height: 12px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(
+                90deg,
+                transparent,
+                rgba(255, 255, 255, 0.3),
+                transparent
+            );
+            animation: shimmer 2s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .progress-text {
+            text-align: center;
+            margin-top: 1rem;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .viewer-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 1rem;
+            margin-top: 1.5rem;
+            display: none;
+            position: relative;
+        }
+
+        .viewer-container.show {
+            display: block;
+        }
+
+        .viewer-controls {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .control-button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .control-button:hover {
+            background: #764ba2;
+            transform: translateY(-1px);
+        }
+
+        .control-button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .zoom-info {
+            background: #f8f9fa;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .canvas-wrapper {
+            background: #f0f0f0;
+            border-radius: 10px;
+            overflow: auto;
+            max-height: 70vh;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 400px;
+        }
+
+        .canvas-container {
+            position: relative;
+            cursor: grab;
+            user-select: none;
+        }
+
+        .canvas-container:active {
+            cursor: grabbing;
+        }
+
+        .canvas-container canvas {
+            display: block;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .error-message {
+            background: #fee;
+            border-left: 4px solid #e53e3e;
+            color: #c53030;
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            margin-top: 1.5rem;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+
+        .warning-message {
+            background: #fef3cd;
+            border-left: 4px solid #f59e0b;
+            color: #92400e;
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            margin-top: 1.5rem;
+        }
+
+        .memory-indicator {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 0.8rem 1.2rem;
+            border-radius: 50px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #667eea;
+            backdrop-filter: blur(10px);
+        }
+
+        .page-controls {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            margin-left: auto;
+        }
+
+        .page-info {
+            background: #f8f9fa;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 1rem;
+            }
+
+            .drop-zone {
+                padding: 2rem 1rem;
+            }
+
+            .info-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .viewer-controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .page-controls {
+                margin-left: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🖼️ 超堅牢TIFF画像ビューア</h1>
+        <p>GB級の大容量TIFFファイルにも対応 | 高速・安全・堅牢</p>
+    </div>
+
+    <div class="container">
+        <div class="drop-zone" id="dropZone">
+            <div class="drop-zone-content">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#667eea" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+                </svg>
+                <h2>TIFFファイルをドロップ</h2>
+                <p>または、クリックしてファイルを選択</p>
+                <button class="select-button" id="selectButton">ファイルを選択</button>
+            </div>
+            <input type="file" id="fileInput" class="file-input" accept=".tif,.tiff,image/tiff">
+        </div>
+
+        <div class="info-box" id="infoBox">
+            <h3 style="color: #667eea; margin-bottom: 1rem;">📊 ファイル情報</h3>
+            <div class="info-grid" id="infoGrid"></div>
+        </div>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar-bg">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-text" id="progressText">処理中...</div>
+        </div>
+
+        <div class="viewer-container" id="viewerContainer">
+            <div class="viewer-controls">
+                <button class="control-button" id="zoomInBtn">🔍 拡大</button>
+                <button class="control-button" id="zoomOutBtn">🔍 縮小</button>
+                <button class="control-button" id="fitBtn">⬜ 画面に合わせる</button>
+                <button class="control-button" id="resetBtn">↺ リセット</button>
+                <div class="zoom-info" id="zoomInfo">100%</div>
+                <div class="page-controls" id="pageControls" style="display: none;">
+                    <button class="control-button" id="prevPageBtn">← 前</button>
+                    <div class="page-info" id="pageInfo">1 / 1</div>
+                    <button class="control-button" id="nextPageBtn">次 →</button>
+                </div>
+            </div>
+            <div class="canvas-wrapper" id="canvasWrapper">
+                <div class="canvas-container" id="canvasContainer">
+                    <canvas id="canvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="error-message" id="errorMessage"></div>
+    </div>
+
+    <div class="memory-indicator" id="memoryIndicator">メモリ: -- MB</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/utif2@4.1.0/UTIF.js"></script>
+    <script>
+        class RobustTiffViewer {
+            constructor() {
+                this.canvas = document.getElementById('canvas');
+                this.ctx = this.canvas.getContext('2d', { willReadFrequently: false });
+                this.zoom = 1;
+                this.maxZoom = 5;
+                this.minZoom = 0.1;
+                this.panX = 0;
+                this.panY = 0;
+                this.isDragging = false;
+                this.dragStartX = 0;
+                this.dragStartY = 0;
+                this.currentImage = null;
+                this.ifds = null;
+                this.currentPage = 0;
+                this.totalPages = 0;
+                
+                this.checkLibraries();
+                this.setupEventListeners();
+                this.startMemoryMonitor();
+            }
+
+            checkLibraries() {
+                const status = {
+                    pako: typeof pako !== 'undefined',
+                    UTIF: typeof UTIF !== 'undefined'
+                };
+
+                console.log('ライブラリ読み込み状況:', status);
+
+                if (!status.pako || !status.UTIF) {
+                    this.showError(`ライブラリ読み込みエラー: ${!status.pako ? 'pako ' : ''}${!status.UTIF ? 'UTIF' : ''} が見つかりません`);
+                }
+            }
+
+            setupEventListeners() {
+                const dropZone = document.getElementById('dropZone');
+                const fileInput = document.getElementById('fileInput');
+                const selectButton = document.getElementById('selectButton');
+
+                dropZone.addEventListener('click', () => fileInput.click());
+                selectButton.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    fileInput.click();
+                });
+
+                dropZone.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    dropZone.classList.add('dragover');
+                });
+
+                dropZone.addEventListener('dragleave', () => {
+                    dropZone.classList.remove('dragover');
+                });
+
+                dropZone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('dragover');
+                    const file = e.dataTransfer.files[0];
+                    if (file) this.handleFile(file);
+                });
+
+                fileInput.addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) this.handleFile(file);
+                });
+
+                // Zoom controls
+                document.getElementById('zoomInBtn').addEventListener('click', () => this.zoomIn());
+                document.getElementById('zoomOutBtn').addEventListener('click', () => this.zoomOut());
+                document.getElementById('fitBtn').addEventListener('click', () => this.fitToScreen());
+                document.getElementById('resetBtn').addEventListener('click', () => this.reset());
+
+                // Page controls
+                document.getElementById('prevPageBtn').addEventListener('click', () => this.prevPage());
+                document.getElementById('nextPageBtn').addEventListener('click', () => this.nextPage());
+
+                // Pan functionality
+                const container = document.getElementById('canvasContainer');
+
+                container.addEventListener('mousedown', (e) => {
+                    this.isDragging = true;
+                    this.dragStartX = e.clientX - this.panX;
+                    this.dragStartY = e.clientY - this.panY;
+                });
+
+                container.addEventListener('mousemove', (e) => {
+                    if (!this.isDragging) return;
+                    this.panX = e.clientX - this.dragStartX;
+                    this.panY = e.clientY - this.dragStartY;
+                    this.updateTransform();
+                });
+
+                document.addEventListener('mouseup', () => {
+                    this.isDragging = false;
+                });
+
+                // Mouse wheel zoom
+                const wrapper = document.getElementById('canvasWrapper');
+                wrapper.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+                    this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * delta));
+                    this.updateTransform();
+                    this.updateZoomInfo();
+                }, { passive: false });
+            }
+
+            async handleFile(file) {
+                this.hideError();
+                
+                if (!file.type.match(/^image\/tiff?$/i) && !file.name.match(/\.tiff?$/i)) {
+                    this.showError('TIFFファイルを選択してください（.tif または .tiff）');
+                    return;
+                }
+
+                if (typeof UTIF === 'undefined') {
+                    this.showError('UTIFライブラリが読み込まれていません。ページを更新してください。');
+                    return;
+                }
+
+                const fileSize = file.size / (1024 * 1024);
+                this.showInfo(file.name, fileSize);
+
+                if (fileSize > 1024) {
+                    this.showWarning(`警告: ${fileSize.toFixed(1)}MBの大容量ファイルです。処理に時間がかかる場合があります。`);
+                }
+
+                try {
+                    this.showProgress('ファイルを読み込み中...', 0);
+                    
+                    const arrayBuffer = await this.readFileChunked(file);
+                    
+                    this.showProgress('TIFFデータを解析中...', 50);
+                    
+                    await this.processTiff(arrayBuffer, file.name, fileSize);
+                    
+                } catch (error) {
+                    console.error('エラー:', error);
+                    this.showError(`処理エラー: ${error.message}`);
+                    this.hideProgress();
+                }
+            }
+
+            readFileChunked(file) {
+                return new Promise((resolve, reject) => {
+                    const chunkSize = 10 * 1024 * 1024; // 10MB chunks
+                    const chunks = [];
+                    let offset = 0;
+
+                    const readNextChunk = () => {
+                        const slice = file.slice(offset, offset + chunkSize);
+                        const reader = new FileReader();
+
+                        reader.onload = (e) => {
+                            chunks.push(new Uint8Array(e.target.result));
+                            offset += chunkSize;
+
+                            const progress = Math.min(40, (offset / file.size) * 40);
+                            this.updateProgress(progress);
+
+                            if (offset < file.size) {
+                                setTimeout(readNextChunk, 0);
+                            } else {
+                                const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
+                                const combined = new Uint8Array(totalLength);
+                                let position = 0;
+                                for (const chunk of chunks) {
+                                    combined.set(chunk, position);
+                                    position += chunk.length;
+                                }
+                                resolve(combined.buffer);
+                            }
+                        };
+
+                        reader.onerror = () => reject(new Error('ファイル読み込みエラー'));
+                        reader.readAsArrayBuffer(slice);
+                    };
+
+                    readNextChunk();
+                });
+            }
+
+            async processTiff(arrayBuffer, fileName, fileSize) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        try {
+                            this.showProgress('画像をデコード中...', 60);
+
+                            this.ifds = UTIF.decode(arrayBuffer);
+                            
+                            if (!this.ifds || this.ifds.length === 0) {
+                                throw new Error('有効なTIFF画像が見つかりませんでした');
+                            }
+
+                            this.totalPages = this.ifds.length;
+                            this.currentPage = 0;
+
+                            this.showProgress('画像をレンダリング中...', 80);
+
+                            this.renderCurrentPage(arrayBuffer);
+
+                            const width = this.ifds[0].width;
+                            const height = this.ifds[0].height;
+
+                            this.showViewer();
+                            this.fitToScreen();
+                            this.hideProgress();
+                            
+                            this.updateInfo(fileName, fileSize, width, height, this.totalPages);
+
+                            if (this.totalPages > 1) {
+                                document.getElementById('pageControls').style.display = 'flex';
+                                this.updatePageInfo();
+                            }
+
+                            resolve();
+                        } catch (error) {
+                            reject(error);
+                        }
+                    }, 100);
+                });
+            }
+
+            renderCurrentPage(arrayBuffer) {
+                try {
+                    const ifd = this.ifds[this.currentPage];
+                    
+                    UTIF.decodeImage(arrayBuffer, ifd);
+                    const rgba = UTIF.toRGBA8(ifd);
+                    
+                    const width = ifd.width;
+                    const height = ifd.height;
+
+                    this.canvas.width = width;
+                    this.canvas.height = height;
+
+                    const imageData = this.ctx.createImageData(width, height);
+                    imageData.data.set(rgba);
+                    this.ctx.putImageData(imageData, 0, 0);
+
+                    this.currentImage = { width, height };
+                    this.updateTransform();
+                } catch (error) {
+                    console.error('ページレンダリングエラー:', error);
+                    this.showError('ページの表示に失敗しました: ' + error.message);
+                }
+            }
+
+            prevPage() {
+                if (this.currentPage > 0) {
+                    this.currentPage--;
+                    this.renderCurrentPage();
+                    this.updatePageInfo();
+                }
+            }
+
+            nextPage() {
+                if (this.currentPage < this.totalPages - 1) {
+                    this.currentPage++;
+                    this.renderCurrentPage();
+                    this.updatePageInfo();
+                }
+            }
+
+            updatePageInfo() {
+                document.getElementById('pageInfo').textContent = 
+                    `${this.currentPage + 1} / ${this.totalPages}`;
+                
+                document.getElementById('prevPageBtn').disabled = this.currentPage === 0;
+                document.getElementById('nextPageBtn').disabled = this.currentPage === this.totalPages - 1;
+            }
+
+            showInfo(fileName, fileSize) {
+                const infoBox = document.getElementById('infoBox');
+                const infoGrid = document.getElementById('infoGrid');
+                
+                infoGrid.innerHTML = `
+                    <div class="info-item">
+                        <div class="info-label">ファイル名</div>
+                        <div class="info-value">${fileName}</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">ファイルサイズ</div>
+                        <div class="info-value">${fileSize.toFixed(2)} MB</div>
+                    </div>
+                `;
+                
+                infoBox.classList.add('show');
+            }
+
+            updateInfo(fileName, fileSize, width, height, pages) {
+                const infoGrid = document.getElementById('infoGrid');
+                infoGrid.innerHTML = `
+                    <div class="info-item">
+                        <div class="info-label">ファイル名</div>
+                        <div class="info-value">${fileName}</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">ファイルサイズ</div>
+                        <div class="info-value">${fileSize.toFixed(2)} MB</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">解像度</div>
+                        <div class="info-value">${width} × ${height}</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">ページ数</div>
+                        <div class="info-value">${pages}</div>
+                    </div>
+                `;
+            }
+
+            showProgress(message, percent) {
+                const container = document.getElementById('progressContainer');
+                const text = document.getElementById('progressText');
+                text.textContent = message;
+                this.updateProgress(percent);
+                container.classList.add('show');
+            }
+
+            updateProgress(percent) {
+                const bar = document.getElementById('progressBar');
+                bar.style.width = percent + '%';
+            }
+
+            hideProgress() {
+                const container = document.getElementById('progressContainer');
+                container.classList.remove('show');
+            }
+
+            showViewer() {
+                document.getElementById('viewerContainer').classList.add('show');
+            }
+
+            showError(message) {
+                const errorEl = document.getElementById('errorMessage');
+                errorEl.textContent = '❌ ' + message;
+                errorEl.classList.add('show');
+            }
+
+            hideError() {
+                document.getElementById('errorMessage').classList.remove('show');
+            }
+
+            showWarning(message) {
+                const existingWarning = document.querySelector('.warning-message');
+                if (existingWarning) existingWarning.remove();
+
+                const warning = document.createElement('div');
+                warning.className = 'warning-message';
+                warning.textContent = '⚠️ ' + message;
+                document.querySelector('.container').appendChild(warning);
+            }
+
+            zoomIn() {
+                this.zoom = Math.min(this.maxZoom, this.zoom * 1.2);
+                this.updateTransform();
+                this.updateZoomInfo();
+            }
+
+            zoomOut() {
+                this.zoom = Math.max(this.minZoom, this.zoom / 1.2);
+                this.updateTransform();
+                this.updateZoomInfo();
+            }
+
+            fitToScreen() {
+                if (!this.currentImage) return;
+                
+                const wrapper = document.getElementById('canvasWrapper');
+                const wrapperWidth = wrapper.clientWidth - 40;
+                const wrapperHeight = wrapper.clientHeight - 40;
+                
+                const scaleX = wrapperWidth / this.currentImage.width;
+                const scaleY = wrapperHeight / this.currentImage.height;
+                
+                this.zoom = Math.min(scaleX, scaleY, 1);
+                this.panX = 0;
+                this.panY = 0;
+                this.updateTransform();
+                this.updateZoomInfo();
+            }
+
+            reset() {
+                this.zoom = 1;
+                this.panX = 0;
+                this.panY = 0;
+                this.updateTransform();
+                this.updateZoomInfo();
+            }
+
+            updateTransform() {
+                const container = document.getElementById('canvasContainer');
+                container.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`;
+                container.style.transformOrigin = 'center center';
+            }
+
+            updateZoomInfo() {
+                document.getElementById('zoomInfo').textContent = Math.round(this.zoom * 100) + '%';
+            }
+
+            startMemoryMonitor() {
+                if (!performance.memory) {
+                    document.getElementById('memoryIndicator').style.display = 'none';
+                    return;
+                }
+
+                setInterval(() => {
+                    const used = performance.memory.usedJSHeapSize / (1024 * 1024);
+                    document.getElementById('memoryIndicator').textContent = 
+                        `メモリ: ${used.toFixed(1)} MB`;
+                }, 2000);
+            }
+        }
+
+        // ページ読み込み完了後に初期化
+        window.addEventListener('load', () => {
+            console.log('ページ読み込み完了');
+            console.log('pako:', typeof pako !== 'undefined' ? '✓' : '✗');
+            console.log('UTIF:', typeof UTIF !== 'undefined' ? '✓' : '✗');
+            
+            if (typeof UTIF !== 'undefined' && typeof pako !== 'undefined') {
+                new RobustTiffViewer();
+            } else {
+                document.getElementById('errorMessage').textContent = 
+                    '❌ 必要なライブラリの読み込みに失敗しました。ページを再読み込みしてください。';
+                document.getElementById('errorMessage').classList.add('show');
+            }
+        });
+    </script>
+</body>
+</html>
